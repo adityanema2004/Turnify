@@ -6,6 +6,7 @@ import { getBusinessPublic } from "../api/business.api";
 interface Business {
   businessId: string;
   businessName: string;
+  engineType?: "QUEUE" | "APPOINTMENT" | "RESOURCE";
 }
 
 export default function BusinessPrintQRPage() {
@@ -30,7 +31,10 @@ export default function BusinessPrintQRPage() {
 
   if (!business) return null;
 
-  const joinUrl = `${window.location.origin}/b/${businessId}`;
+  const isResource = business.engineType === "RESOURCE";
+  const joinUrl = isResource 
+    ? `${window.location.origin}/rb/business/${businessId}`
+    : `${window.location.origin}/b/${businessId}`;
 
   return (
     <div style={{
@@ -81,22 +85,26 @@ export default function BusinessPrintQRPage() {
         </h1>
         
         <p style={{ fontSize: "18px", fontWeight: 500, color: "rgba(30,30,30,0.5)", margin: "0 0 36px" }}>
-          Scan the QR Code to join our queue
+          {isResource ? "Scan the QR Code to book a slot" : "Scan the QR Code to join our queue"}
         </p>
 
         <div style={{
           padding: "24px", background: "#f8fafc", borderRadius: "20px",
-          border: "1px solid rgba(0,0,0,0.06)", marginBottom: "36px",
+          border: "1px solid rgba(0,0,0,0.06)", marginBottom: "16px",
           display: "flex", justifyContent: "center", alignItems: "center"
         }}>
           <QRCode value={joinUrl} size={260} />
         </div>
+        
+        <div style={{ marginBottom: "36px", fontSize: "16px", fontWeight: 600, color: "#ea6c00", wordBreak: "break-all" }}>
+          {joinUrl}
+        </div>
 
         <p style={{ fontSize: "22px", fontWeight: 700, color: "#111", margin: "0 0 8px" }}>
-          Skip the line
+          {isResource ? "Book online easily" : "Skip the line"}
         </p>
         <p style={{ fontSize: "15px", fontWeight: 500, color: "rgba(30,30,30,0.5)", margin: "0 0 30px" }}>
-          Join from your phone. We'll text you when it's your turn.
+          {isResource ? "Reserve your spot instantly right from your phone." : "Join from your phone. We'll text you when it's your turn."}
         </p>
 
         <div style={{ borderTop: "1px solid rgba(0,0,0,0.06)", width: "100%", paddingTop: "20px" }}>

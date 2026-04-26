@@ -3,6 +3,7 @@ package in.turnify.turnify_backend.controller;
 import in.turnify.turnify_backend.dto.BusinessRequest;
 import in.turnify.turnify_backend.dto.BusinessResponse;
 import in.turnify.turnify_backend.model.Business;
+import in.turnify.turnify_backend.model.BusinessEngineType;
 import in.turnify.turnify_backend.repository.BusinessRepository;
 import in.turnify.turnify_backend.service.BusinessService;
 import lombok.AllArgsConstructor;
@@ -30,6 +31,7 @@ public class BusinessController {
 //    Get Business by ID
     @GetMapping("/{businessId}")
     public Business getBusinessById(@PathVariable UUID businessId){
+        businessService.validateAndGetAccessibleBusiness(businessId);
         return businessRepository.findById(businessId)
                 .orElseThrow(()->new RuntimeException("Business Not Found"));
     }
@@ -55,8 +57,11 @@ public class BusinessController {
                 .businessId(business.getBusinessId())
                 .businessName(business.getBusinessName())
                 .businessType(business.getBusinessType())
+                .engineType(business.getEngineType() != null ? business.getEngineType().name() : BusinessEngineType.QUEUE.name())
                 .address(business.getAddress())
                 .contactNumber(business.getContactNumber())
+                .timezone(business.getTimezone())
+                .cancellationPolicyJson(business.getCancellationPolicyJson())
                 .createdAt(business.getCreatedAt())
                 .build();
     }

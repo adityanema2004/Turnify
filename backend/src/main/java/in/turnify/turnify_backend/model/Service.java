@@ -3,6 +3,7 @@ package in.turnify.turnify_backend.model;
 import jakarta.persistence.*;
 import lombok.*;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
@@ -29,6 +30,10 @@ public class Service {
     @Column(nullable = false)
     private Integer averageDuration;
 
+    @Column(precision = 10, scale = 2)
+    @Builder.Default
+    private BigDecimal price = BigDecimal.ZERO;
+
     @Column(nullable = false)
     private Boolean active = true;
 
@@ -37,5 +42,8 @@ public class Service {
     @PrePersist
     public void onCreate(){
         this.createdAt=LocalDateTime.now();
+        if (this.price == null) {
+            this.price = BigDecimal.ZERO;
+        }
     }
 }

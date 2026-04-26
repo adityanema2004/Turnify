@@ -10,7 +10,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
-import java.util.UUID;@RestController
+import java.util.UUID;
+
+@RestController
 @RequestMapping("/api/resources")
 @RequiredArgsConstructor
 public class ResourceController {
@@ -26,7 +28,7 @@ public class ResourceController {
     public Resource createResource(@RequestBody Resource resource) {
 
         // 🔒 Ensure current user owns this business
-        businessService.validateAndGetBusiness(resource.getBusinessId());
+        businessService.validateAndGetOwnedBusiness(resource.getBusinessId());
 
         return resourceRepository.save(resource);
     }
@@ -41,7 +43,7 @@ public class ResourceController {
     ) {
 
         // 🔒 Ownership check
-        businessService.validateAndGetBusiness(businessId);
+        businessService.validateAndGetAccessibleBusiness(businessId);
 
         return resourceRepository.findByBusinessId(businessId);
     }
@@ -56,7 +58,7 @@ public class ResourceController {
         Resource resource = resourceRepository.findById(resourceId)
                 .orElseThrow(() -> new RuntimeException("Resource not found"));
 
-        businessService.validateAndGetBusiness(resource.getBusinessId());
+        businessService.validateAndGetOwnedBusiness(resource.getBusinessId());
 
         if (resource.getStatus() == ResourceStatus.BUSY) {
             throw new RuntimeException("Cannot disable a busy resource");
@@ -83,7 +85,7 @@ public class ResourceController {
                 .orElseThrow(() -> new RuntimeException("Resource not found"));
 
         // 🔒 Ensure owner
-        businessService.validateAndGetBusiness(resource.getBusinessId());
+        businessService.validateAndGetOwnedBusiness(resource.getBusinessId());
 
         resourceRepository.delete(resource);
     }
@@ -91,13 +93,18 @@ public class ResourceController {
     public List<Resource> getAvailableResources(
             @PathVariable UUID businessId
     ) {
-        businessService.validateAndGetBusiness(businessId);
+        businessService.validateAndGetAccessibleBusiness(businessId);
 
         return resourceRepository.findByBusinessIdAndStatus(businessId, ResourceStatus.AVAILABLE);
     }
     @PatchMapping("/{resourceId}/available")
     @Transactional
     public ResponseEntity<Void> makeAvailable(@PathVariable UUID resourceId) {
+
+        Resource resource = resourceRepository.findById(resourceId)
+                .orElseThrow(() -> new RuntimeException("Resource not found"));
+
+        businessService.validateAndGetAccessibleBusiness(resource.getBusinessId());
 
         resourceRepository.markResourceAvailable(resourceId);
 

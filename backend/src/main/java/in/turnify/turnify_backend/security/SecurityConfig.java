@@ -40,7 +40,7 @@ public class SecurityConfig {
                         ========================= */
 
                         // Auth
-                        .requestMatchers("/api/auth/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll()
 
                         // Public business info
                         .requestMatchers("/api/businesses/public/**").permitAll()
@@ -54,19 +54,50 @@ public class SecurityConfig {
 
                         // Public queue join flow
                         .requestMatchers(HttpMethod.GET, "/api/queues/business/*/today/public").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/queues/business/*/public").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/queues/*/join").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/queues/queue-items/*").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/resource-booking/business/*/resources").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/resource-booking/resources/*/slots").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/resource-booking/bookings/lock").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/resource-booking/bookings/*/confirm").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/resource-booking/bookings/*").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/resource-booking/bookings/*/cancel").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/resource-booking/customers/*/bookings").permitAll()
+
+                        /* =========================
+                           OWNER + STAFF ENDPOINTS
+                        ========================= */
+
+                        .requestMatchers(HttpMethod.GET, "/api/businesses/me").hasAnyRole("BUSINESS_OWNER", "STAFF")
+                        .requestMatchers(HttpMethod.GET, "/api/businesses/*").hasAnyRole("BUSINESS_OWNER", "STAFF")
+                        .requestMatchers(HttpMethod.GET, "/api/resources/business/**").hasAnyRole("BUSINESS_OWNER", "STAFF")
+                        .requestMatchers(HttpMethod.GET, "/api/resources/*/available").hasAnyRole("BUSINESS_OWNER", "STAFF")
+                        .requestMatchers(HttpMethod.PATCH, "/api/resources/*/available").hasAnyRole("BUSINESS_OWNER", "STAFF")
+                        .requestMatchers(HttpMethod.POST, "/api/queues/business/*/today").hasAnyRole("BUSINESS_OWNER", "STAFF")
+                        .requestMatchers(HttpMethod.POST, "/api/queues/business/*").hasAnyRole("BUSINESS_OWNER", "STAFF")
+                        .requestMatchers(HttpMethod.GET, "/api/queues/*/items").hasAnyRole("BUSINESS_OWNER", "STAFF")
+                        .requestMatchers(HttpMethod.POST, "/api/queues/*/serve-next").hasAnyRole("BUSINESS_OWNER", "STAFF")
+                        .requestMatchers(HttpMethod.PUT, "/api/queue-items/*/complete").hasAnyRole("BUSINESS_OWNER", "STAFF")
+                        .requestMatchers(HttpMethod.GET, "/api/queue-items/*").hasAnyRole("BUSINESS_OWNER", "STAFF")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/resource-booking/resources/*/bookings").hasAnyRole("BUSINESS_OWNER", "STAFF")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/resource-booking/business/*/dashboard").hasAnyRole("BUSINESS_OWNER", "STAFF")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/resource-booking/owner/business/*/resources").hasAnyRole("BUSINESS_OWNER", "STAFF")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/resource-booking/bookings/checkin").hasAnyRole("BUSINESS_OWNER", "STAFF")
 
                         /* =========================
                            OWNER-ONLY ENDPOINTS
                         ========================= */
 
+                        .requestMatchers("/api/auth/staff/**").hasRole("BUSINESS_OWNER")
+                        .requestMatchers("/api/history/**").hasRole("BUSINESS_OWNER")
                         .requestMatchers("/api/businesses/**").hasRole("BUSINESS_OWNER")
                         .requestMatchers("/api/services/**").hasRole("BUSINESS_OWNER")
                         .requestMatchers("/api/resources/**").hasRole("BUSINESS_OWNER")
                         .requestMatchers("/api/queues/**").hasRole("BUSINESS_OWNER")
                         .requestMatchers("/api/customers/**").hasRole("BUSINESS_OWNER")
                         .requestMatchers("/api/queue-items/**").hasRole("BUSINESS_OWNER")
+                        .requestMatchers("/api/v1/resource-booking/resources/**").hasRole("BUSINESS_OWNER")
 
                         .anyRequest().authenticated()
                 )

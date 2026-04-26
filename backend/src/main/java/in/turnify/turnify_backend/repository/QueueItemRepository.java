@@ -32,4 +32,6 @@ public interface QueueItemRepository extends JpaRepository<QueueItem, UUID> {
         where q.queueId = :queueId
     """)
     int findMaxPosition(UUID queueId);
+
+    List<QueueItem> findByQueueIdInAndStatusOrderByCompletedAtDesc(List<UUID> queueIds, QueueItemStatus status);
 }

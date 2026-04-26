@@ -42,6 +42,11 @@ public class QueueItem {
     private Integer queuePosition;
 
     private UUID assignedResourceId;
+    private UUID preferredResourceId;
+
+    @Column
+    @Builder.Default
+    private Boolean urgent = false;
 
     private LocalDateTime estimatedStartTime;
 
@@ -51,12 +56,16 @@ public class QueueItem {
 
     private LocalDateTime joinedAt;
     private LocalDateTime servedAt;
+    private LocalDateTime completedAt;
 
     @PrePersist
     public void onCreate() {
         this.joinedAt = LocalDateTime.now();
         if (this.status == null) {
             this.status = QueueItemStatus.WAITING;
+        }
+        if (this.urgent == null) {
+            this.urgent = false;
         }
     }
 }

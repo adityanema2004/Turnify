@@ -3,8 +3,11 @@
 // They act like middleware that intercepts HTTP traffic, allowing you to transform requests/response or handle error globally
 import axios from "axios";
 
+const rawBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim();
+const baseURL = rawBaseUrl ? rawBaseUrl.replace(/\/+$/, "") : "/api";
+
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL,
+  baseURL,
   headers: {
     "Content-Type": "application/json",
   },

@@ -32,6 +32,9 @@ public class User {
     @Column(nullable = false)
     private Role role;
 
+    @Column
+    private UUID businessId;
+
     private LocalDateTime createdAt;
 
     @PrePersist

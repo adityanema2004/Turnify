@@ -1,7 +1,9 @@
 import { useEffect, useState, useCallback } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { getQueueItems, serveNext } from "../api/queue.api";
+import { getResources } from "../api/resource.api";
 import type { QueueItem } from "../types/queue";
+import type { Resource } from "../types/resource";
 import QueueItemCard from "../components/queue/QueueItemCard";
 import SectionHeader from "../components/queue/SectionHeader";
 import ResourceSelector from "../components/queue/ResourceSelector";
@@ -17,18 +19,14 @@ export default function QueueViewPage() {
   const navigate = useNavigate();
 
   const [items, setItems] = useState<QueueItem[]>([]);
+  const [resources, setResources] = useState<Resource[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedResource, setSelectedResource] = useState<string | null>(null);
   const [servingLoading, setServingLoading] = useState(false);
-
-  // 🔥 Used to refresh ResourceSelector
+  const [error, setError] = useState<string | null>(null);
   const [resourceRefreshKey, setResourceRefreshKey] = useState(0);
 
   const isInvalidRoute = !businessId || !queueId;
-
-  /* ===============================
-     LOAD QUEUE
-  =============================== */
 
   const loadQueue = useCallback(async () => {
     if (!queueId) return;
@@ -41,20 +39,23 @@ export default function QueueViewPage() {
     }
   }, [queueId]);
 
-  /* ===============================
-     LOAD ON MOUNT
-  =============================== */
+  const loadResources = useCallback(async () => {
+    if (!businessId) return;
+
+    try {
+      const data = await getResources(businessId);
+      setResources(data);
+    } catch (err) {
+      console.error("Resource load error:", err);
+    }
+  }, [businessId]);
 
   useEffect(() => {
-    if (!queueId) return;
+    if (!queueId || !businessId) return;
 
     setLoading(true);
-    loadQueue().finally(() => setLoading(false));
-  }, [loadQueue, queueId]);
-
-  /* ===============================
-     AUTO REFRESH (5s)
-  =============================== */
+    Promise.all([loadQueue(), loadResources()]).finally(() => setLoading(false));
+  }, [loadQueue, loadResources, queueId, businessId]);
 
   useEffect(() => {
     if (!queueId) return;
@@ -62,55 +63,37 @@ export default function QueueViewPage() {
     const interval = setInterval(() => {
       if (!servingLoading) {
         loadQueue();
+        loadResources();
       }
     }, 5000);
 
     return () => clearInterval(interval);
-  }, [loadQueue, servingLoading, queueId]);
-
-  /* ===============================
-     REFRESH EVERYTHING
-  =============================== */
+  }, [loadQueue, loadResources, servingLoading, queueId]);
 
   const refreshAll = async () => {
-    await loadQueue();
-    setResourceRefreshKey(prev => prev + 1);
+    await Promise.all([loadQueue(), loadResources()]);
+    setResourceRefreshKey((prev) => prev + 1);
   };
-
-  /* ===============================
-     SERVE NEXT
-  =============================== */
 
   const handleServeNext = async () => {
     if (!selectedResource || !queueId) return;
 
     setServingLoading(true);
+    setError(null);
 
     try {
       await serveNext(queueId, selectedResource);
-
       setSelectedResource(null);
-
-      // 🔥 Refresh queue + dropdown
       await refreshAll();
-
-    } catch (err) {
-      console.error("Serve next error:", err);
+    } catch (err: any) {
+      setError(err?.response?.data?.message || "Could not serve the next customer");
+    } finally {
+      setServingLoading(false);
     }
-
-    setServingLoading(false);
   };
 
-  /* ===============================
-     DERIVED STATE
-  =============================== */
-
-  const waitingItems = items.filter(i => i.status === "WAITING");
-  const servingItems = items.filter(i => i.status === "SERVING");
-
-  /* ===============================
-     INVALID ROUTE
-  =============================== */
+  const waitingItems = items.filter((item) => item.status === "WAITING");
+  const servingItems = items.filter((item) => item.status === "SERVING");
 
   if (isInvalidRoute) {
     return (
@@ -155,19 +138,13 @@ export default function QueueViewPage() {
     );
   }
 
-  /* ===============================
-     UI
-  =============================== */
-
   return (
     <AppLayout>
       <div style={{
-        maxWidth: "800px",
+        maxWidth: "860px",
         margin: "0 auto",
         fontFamily: "'Outfit', sans-serif",
       }}>
-
-        {/* Back Button */}
         <button
           onClick={() => navigate(`/business/${businessId}/dashboard`)}
           style={{
@@ -186,20 +163,11 @@ export default function QueueViewPage() {
             transition: "all 0.18s",
             marginBottom: "24px",
           }}
-          onMouseEnter={e => {
-            e.currentTarget.style.background = "rgba(0,0,0,0.06)";
-            e.currentTarget.style.color = "#111";
-          }}
-          onMouseLeave={e => {
-            e.currentTarget.style.background = "rgba(0,0,0,0.03)";
-            e.currentTarget.style.color = "rgba(30,30,30,0.5)";
-          }}
         >
           <BackArrowIcon />
           Back to Dashboard
         </button>
 
-        {/* Page Header */}
         <div style={{ marginBottom: "28px" }}>
           <h1 style={{
             fontSize: "26px",
@@ -220,24 +188,22 @@ export default function QueueViewPage() {
             gap: "6px",
           }}>
             <LiveDot />
-            Auto-refreshes every 5 seconds
+            Urgent customers rise to the top, and preferred-resource customers stay waiting until the matching resource is selected
           </p>
         </div>
 
-        {/* ================= SERVE SECTION ================= */}
         <div style={{
           display: "flex",
           flexWrap: "wrap",
           alignItems: "center",
           gap: "12px",
-          marginBottom: "32px",
+          marginBottom: "18px",
           padding: "18px 20px",
           borderRadius: "14px",
           background: "#ffffff",
           border: "1.5px solid rgba(0,0,0,0.08)",
           boxShadow: "0 2px 8px rgba(0,0,0,0.04)",
         }}>
-
           <ResourceSelector
             businessId={businessId!}
             onSelect={(id) => setSelectedResource(id)}
@@ -246,11 +212,7 @@ export default function QueueViewPage() {
 
           <button
             onClick={handleServeNext}
-            disabled={
-              !selectedResource ||
-              servingLoading ||
-              waitingItems.length === 0
-            }
+            disabled={!selectedResource || servingLoading || waitingItems.length === 0}
             style={{
               padding: "10px 22px",
               borderRadius: "10px",
@@ -267,7 +229,6 @@ export default function QueueViewPage() {
                 ? "not-allowed"
                 : "pointer",
               fontFamily: "'Outfit', sans-serif",
-              transition: "all 0.2s",
               boxShadow: (!selectedResource || waitingItems.length === 0)
                 ? "none"
                 : "0 2px 10px rgba(251,146,60,0.3)",
@@ -275,36 +236,40 @@ export default function QueueViewPage() {
               alignItems: "center",
               gap: "7px",
             }}
-            onMouseEnter={e => {
-              if (selectedResource && waitingItems.length > 0 && !servingLoading) {
-                e.currentTarget.style.boxShadow = "0 4px 18px rgba(251,146,60,0.4)";
-                e.currentTarget.style.transform = "translateY(-1px)";
-              }
-            }}
-            onMouseLeave={e => {
-              if (selectedResource && waitingItems.length > 0) {
-                e.currentTarget.style.boxShadow = "0 2px 10px rgba(251,146,60,0.3)";
-                e.currentTarget.style.transform = "translateY(0)";
-              }
-            }}
           >
             {servingLoading && <SmallSpinner />}
-            {servingLoading ? "Serving…" : "Serve Next"}
+            {servingLoading ? "Serving..." : "Serve Next Eligible"}
           </button>
-
         </div>
 
-        {/* ================= WAITING ================= */}
+        {error && (
+          <div style={{
+            marginBottom: "24px",
+            padding: "12px 14px",
+            borderRadius: "12px",
+            background: "rgba(239,68,68,0.07)",
+            border: "1px solid rgba(239,68,68,0.2)",
+            color: "#dc2626",
+            fontSize: "13.5px",
+            fontWeight: 600,
+          }}>
+            {error}
+          </div>
+        )}
+
         <section style={{ marginBottom: "36px" }}>
           <SectionHeader title="Waiting" count={waitingItems.length} />
           <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
             {waitingItems.length === 0 ? (
               <EmptyState message="No customers waiting" icon={<EmptyQueueIcon />} />
             ) : (
-              waitingItems.map(item => (
+              waitingItems.map((item) => (
                 <QueueItemCard
                   key={item.queueItemId}
                   item={item}
+                  queueId={queueId}
+                  selectedResourceId={selectedResource}
+                  resources={resources}
                   onRefresh={refreshAll}
                 />
               ))
@@ -312,30 +277,27 @@ export default function QueueViewPage() {
           </div>
         </section>
 
-        {/* ================= SERVING ================= */}
         <section>
           <SectionHeader title="Serving" count={servingItems.length} />
           <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
             {servingItems.length === 0 ? (
               <EmptyState message="No customers being served" icon={<EmptyServingIcon />} />
             ) : (
-              servingItems.map(item => (
+              servingItems.map((item) => (
                 <QueueItemCard
                   key={item.queueItemId}
                   item={item}
+                  resources={resources}
                   onRefresh={refreshAll}
                 />
               ))
             )}
           </div>
         </section>
-
       </div>
     </AppLayout>
   );
 }
-
-/* ── Shared Components ── */
 
 function EmptyState({ message, icon }: { message: string; icon: React.ReactNode }) {
   return (
@@ -363,8 +325,6 @@ function EmptyState({ message, icon }: { message: string; icon: React.ReactNode 
     </div>
   );
 }
-
-/* ── Inline SVG Icons ── */
 
 function BackArrowIcon() {
   return (

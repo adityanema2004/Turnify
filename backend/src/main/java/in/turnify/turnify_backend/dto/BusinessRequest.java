@@ -9,6 +9,9 @@ public class BusinessRequest {
 
     private String businessName;
     private String businessType;
+    private String engineType;
     private String address;
     private String contactNumber;
+    private String timezone;
+    private String cancellationPolicyJson;
 }

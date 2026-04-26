@@ -2,20 +2,23 @@ import { useEffect, useState } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { getBusinessPublic } from "../api/business.api";
 import { getServices } from "../api/service.api";
+import type { Service } from "../types/service";
 
 interface Business {
   businessId: string;
   businessName: string;
   businessType: string;
+  engineType?: "QUEUE" | "APPOINTMENT" | "RESOURCE";
   address?: string;
   contactNumber?: string;
 }
 
-interface Service {
-  serviceId: string;
-  serviceName: string;
-  averageDuration: number;
-}
+const formatCurrency = (amount: number) =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 2,
+  }).format(amount ?? 0);
 
 export default function BusinessPublicPage() {
   const { businessId } = useParams<{ businessId: string }>();
@@ -31,12 +34,14 @@ export default function BusinessPublicPage() {
     const loadData = async () => {
       try {
         setLoading(true);
-        const [busData, srvData] = await Promise.all([
-          getBusinessPublic(businessId),
-          getServices(businessId),
-        ]);
+        const busData = await getBusinessPublic(businessId);
         setBusiness(busData);
-        setServices(srvData);
+        if (busData.engineType !== "RESOURCE") {
+          const srvData = await getServices(businessId);
+          setServices(srvData);
+        } else {
+          setServices([]);
+        }
       } catch (err) {
         console.error("Failed to load business info", err);
       } finally {
@@ -189,7 +194,7 @@ export default function BusinessPublicPage() {
 
         {/* Action Button */}
         <button
-          onClick={() => navigate(`/join/${businessId}`)}
+          onClick={() => navigate(business.engineType === "RESOURCE" ? `/rb/business/${businessId}` : `/join/${businessId}`)}
           style={{
             width: "100%",
             padding: "18px",
@@ -216,10 +221,74 @@ export default function BusinessPublicPage() {
           }}
         >
           <JoinQueueIcon />
-          Join the Queue Now
+          {business.engineType === "RESOURCE" ? "Book a Resource Slot" : "Join the Queue Now"}
         </button>
 
+        {business.engineType !== "RESOURCE" && (
+          <>
+            <button
+              onClick={() => {
+                const tomorrow = new Date();
+                tomorrow.setDate(tomorrow.getDate() + 1);
+                navigate(`/join/${businessId}?date=${tomorrow.toISOString().slice(0, 10)}`);
+              }}
+              style={{
+                width: "100%",
+                padding: "17px",
+                borderRadius: "16px",
+                border: "1px solid rgba(249,115,22,0.18)",
+                background: "linear-gradient(135deg, rgba(251,146,60,0.09), rgba(249,115,22,0.14))",
+                color: "#9a3412",
+                fontSize: "16px",
+                fontWeight: 700,
+                cursor: "pointer",
+                fontFamily: "'Outfit', sans-serif",
+                transition: "all 0.2s",
+                boxShadow: "0 6px 20px rgba(249,115,22,0.08)",
+                display: "flex", alignItems: "center", justifyContent: "center", gap: "10px",
+                marginBottom: "16px",
+              }}
+              onMouseEnter={e => {
+                e.currentTarget.style.transform = "translateY(-2px)";
+              }}
+              onMouseLeave={e => {
+                e.currentTarget.style.transform = "translateY(0)";
+              }}
+            >
+              <CalendarIcon />
+              Book an Appointment in Advance
+            </button>
+
+            <p style={{
+              width: "100%",
+              margin: "0 0 36px",
+              textAlign: "center",
+              color: "rgba(30,30,30,0.48)",
+              fontSize: "13.5px",
+              fontWeight: 500,
+              lineHeight: 1.5,
+            }}>
+              Prefer a later visit? Choose your appointment date during booking and reserve your place ahead of time.
+            </p>
+          </>
+        )}
+
+        {business.engineType === "RESOURCE" && (
+          <p style={{
+            width: "100%",
+            margin: "0 0 36px",
+            textAlign: "center",
+            color: "rgba(30,30,30,0.48)",
+            fontSize: "13.5px",
+            fontWeight: 500,
+            lineHeight: 1.5,
+          }}>
+            Pick a resource, choose your date and consecutive slots, then lock and confirm your booking.
+          </p>
+        )}
+
         {/* Services Overview */}
+        {business.engineType !== "RESOURCE" && (
         <div style={{ width: "100%" }}>
           <h2 style={{
             fontSize: "18px", fontWeight: 700, letterSpacing: "-0.02em", color: "#111", margin: "0 0 16px"
@@ -240,7 +309,12 @@ export default function BusinessPublicPage() {
                   borderRadius: "14px", border: "1px solid rgba(0,0,0,0.06)",
                   boxShadow: "0 2px 8px rgba(0,0,0,0.02)",
                 }}>
-                  <span style={{ fontSize: "15px", fontWeight: 650, color: "#111" }}>{s.serviceName}</span>
+                  <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                    <span style={{ fontSize: "15px", fontWeight: 650, color: "#111" }}>{s.serviceName}</span>
+                    <span style={{ fontSize: "13px", fontWeight: 700, color: "#c2410c" }}>
+                      {formatCurrency(s.price)}
+                    </span>
+                  </div>
                   <span style={{
                     fontSize: "13px", fontWeight: 600, color: "rgba(30,30,30,0.5)",
                     background: "rgba(0,0,0,0.04)", padding: "4px 10px", borderRadius: "8px",
@@ -252,6 +326,7 @@ export default function BusinessPublicPage() {
             </div>
           )}
         </div>
+        )}
 
         {/* Powered By Turnify Footer */}
         <div style={{ marginTop: "50px", marginBottom: "20px", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "8px", fontSize: "14px", fontWeight: 500, color: "rgba(30,30,30,0.4)" }}>
@@ -324,6 +399,16 @@ function JoinQueueIcon() {
       <rect x="2" y="12.5" width="5" height="2" rx="1" fill="currentColor" opacity="0.35"/>
       <circle cx="13.5" cy="11.5" r="3.5" stroke="currentColor" strokeWidth="1.5"/>
       <path d="M13.5 10v3M12 11.5h3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
+    </svg>
+  );
+}
+
+function CalendarIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+      <rect x="2.25" y="3.75" width="13.5" height="12" rx="2.25" stroke="currentColor" strokeWidth="1.5"/>
+      <path d="M5.5 2.5v2.5M12.5 2.5v2.5M2.5 7h13" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
+      <path d="M6.75 10h.01M9 10h.01M11.25 10h.01M6.75 12.5h.01M9 12.5h.01" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
     </svg>
   );
 }

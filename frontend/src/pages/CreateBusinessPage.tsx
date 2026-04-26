@@ -11,6 +11,7 @@ export default function CreateBusinessPage() {
     businessType: "",
     address: "",
     contactNumber: "",
+    timezone: "Asia/Kolkata",
   });
 
   const [loading, setLoading] = useState(false);
@@ -23,10 +24,12 @@ export default function CreateBusinessPage() {
   const handleSubmit = async (e: any) => {
     e.preventDefault();
     setLoading(true);
-
-    const res = await api.post("/businesses", form);
-
-    navigate(`/business/${res.data.businessId}/dashboard`);
+    try {
+      const res = await api.post("/businesses", form);
+      navigate(`/business/${res.data.businessId}/dashboard`);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const inputStyle = (name: string): React.CSSProperties => ({
@@ -136,7 +139,7 @@ export default function CreateBusinessPage() {
                 color: "rgba(30,30,30,0.45)",
                 margin: "6px 0 0",
               }}>
-                Set up your business profile to start managing queues
+                Tell us your business category and Turnify will set up the right booking flow automatically
               </p>
             </div>
           </div>
@@ -156,15 +159,41 @@ export default function CreateBusinessPage() {
           </div>
 
           <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-            <label style={labelStyle}>Business Type</label>
-            <input
+            <label style={labelStyle}>Business Category</label>
+            <select
               name="businessType"
-              placeholder="e.g. Salon, Clinic, Restaurant"
+              value={form.businessType}
               onChange={handleChange}
               onFocus={() => setFocusedField("businessType")}
               onBlur={() => setFocusedField(null)}
               required
               style={inputStyle("businessType")}
+            >
+              <option value="">Select your category</option>
+              <option value="Retail">Retail / Counter Service</option>
+              <option value="Bank">Bank / Government Office</option>
+              <option value="Salon">Salon / Barber</option>
+              <option value="Clinic">Clinic / Doctor</option>
+              <option value="Spa">Spa / Wellness</option>
+              <option value="Turf">Turf / Sports Court</option>
+              <option value="Hall">Hall / Venue</option>
+              <option value="Parking">Parking</option>
+              <option value="Co-working">Co-working Space</option>
+            </select>
+            <p style={{ margin: 0, fontSize: "12.5px", color: "rgba(30,30,30,0.45)" }}>
+              Queue businesses open a live line, appointment businesses schedule customers, and resource businesses book slots like turf, halls, or parking.
+            </p>
+          </div>
+
+          <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+            <label style={labelStyle}>Timezone</label>
+            <input
+              name="timezone"
+              value={form.timezone}
+              onChange={handleChange}
+              onFocus={() => setFocusedField("timezone")}
+              onBlur={() => setFocusedField(null)}
+              style={inputStyle("timezone")}
             />
           </div>
 

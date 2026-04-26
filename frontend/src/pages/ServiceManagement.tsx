@@ -1,28 +1,29 @@
 import { useEffect, useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import AppLayout from "../components/AppLayout";
 import {
-  getServicesAll,
   createService,
   deleteService,
-  toggleService
+  getServicesAll,
+  toggleService,
 } from "../api/service.api";
+import type { Service } from "../types/service";
 
-interface Service {
-  serviceId: string;
-  serviceName: string;
-  averageDuration: number;
-  active: boolean;
-}
+const formatCurrency = (amount: number) =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 2,
+  }).format(amount ?? 0);
 
 export default function ServiceManagementPage() {
-
   const { businessId } = useParams<{ businessId: string }>();
   const navigate = useNavigate();
 
   const [services, setServices] = useState<Service[]>([]);
   const [serviceName, setServiceName] = useState("");
   const [duration, setDuration] = useState<number | string>("");
+  const [price, setPrice] = useState<number | string>("");
   const [loading, setLoading] = useState(false);
 
   const loadServices = async () => {
@@ -37,20 +38,23 @@ export default function ServiceManagementPage() {
 
   const handleCreate = async () => {
     const durVal = Number(duration);
-    if (!businessId || !serviceName.trim() || durVal <= 0) return;
+    const priceVal = Number(price);
+
+    if (!businessId || !serviceName.trim() || durVal <= 0 || priceVal < 0) {
+      return;
+    }
 
     setLoading(true);
 
-    await createService(
-      businessId,
-      serviceName,
-      durVal
-    );
-
-    setServiceName("");
-    setDuration("");
-    await loadServices();
-    setLoading(false);
+    try {
+      await createService(businessId, serviceName.trim(), durVal, priceVal);
+      setServiceName("");
+      setDuration("");
+      setPrice("");
+      await loadServices();
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleDelete = async (id: string) => {
@@ -67,175 +71,205 @@ export default function ServiceManagementPage() {
 
   return (
     <AppLayout title="Service Management">
-      <div className="font-['Outfit'] pb-12 w-full max-w-4xl mx-auto">
+      <div className="mx-auto w-full max-w-5xl pb-12 font-['Outfit']">
         <button
           onClick={() => navigate(`/business/${businessId}/dashboard`)}
-          className="group flex items-center gap-2 text-[14px] font-medium text-slate-500 hover:text-orange-500 transition-colors mb-8"
+          className="group mb-8 flex items-center gap-2 text-sm font-medium text-slate-500 transition-colors hover:text-orange-500"
         >
-          <span className="group-hover:-translate-x-1 transition-transform">←</span>
+          <span className="transition-transform group-hover:-translate-x-1">←</span>
           Back to Dashboard
         </button>
 
         <div className="mb-10">
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900 mb-2">
+          <h1 className="mb-2 text-3xl font-bold tracking-tight text-slate-900">
             Service Menu
           </h1>
-          <p className="text-slate-500 font-medium text-[15px]">
-            Define the services you offer and their estimated duration. Toggle services off when they're not available for the day.
+          <p className="text-[15px] font-medium text-slate-500">
+            Define the services you offer, how long they take, and what they cost.
           </p>
         </div>
 
-        {/* Create Service Card */}
-        <div className="relative group rounded-2xl bg-white border border-slate-200/60 p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-all duration-300 mb-10 overflow-hidden">
-          <div className="absolute top-0 right-0 p-32 bg-orange-500/5 rounded-full blur-3xl -mr-16 -mt-16 pointer-events-none" />
-          
-          <h2 className="text-lg font-bold text-slate-800 mb-5 flex items-center gap-2 relative z-10">
-            <span className="flex items-center justify-center w-8 h-8 rounded-lg bg-orange-100/50 text-orange-500 border border-orange-200/50 shadow-sm">
-              ✨
+        <div className="relative mb-10 overflow-hidden rounded-2xl border border-slate-200/60 bg-white p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
+          <div className="pointer-events-none absolute right-0 top-0 -mr-16 -mt-16 rounded-full bg-orange-500/5 p-32 blur-3xl" />
+
+          <h2 className="relative z-10 mb-5 flex items-center gap-2 text-lg font-bold text-slate-800">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-orange-200/50 bg-orange-100/50 text-orange-500 shadow-sm">
+              +
             </span>
             Add New Service
           </h2>
-          
-          <div className="flex flex-col md:flex-row gap-4 relative z-10">
+
+          <div className="relative z-10 flex flex-col gap-4 md:flex-row">
             <div className="flex-1">
-              <label className="block text-[13px] font-bold text-slate-600 mb-1.5 ml-1">Service Name</label>
+              <label className="ml-1 mb-1.5 block text-[13px] font-bold text-slate-600">
+                Service Name
+              </label>
               <input
                 type="text"
                 placeholder="e.g. Haircut, Consultation"
                 value={serviceName}
                 onChange={(e) => setServiceName(e.target.value)}
-                className="w-full bg-slate-50/50 border border-slate-200 rounded-xl px-4 py-3 text-[15px] font-medium placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 focus:bg-white transition-all shadow-sm"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-4 py-3 text-[15px] font-medium placeholder-slate-400 shadow-sm transition-all focus:border-orange-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-orange-500/20"
               />
             </div>
 
-            <div className="w-full md:w-48">
-              <label className="block text-[13px] font-bold text-slate-600 mb-1.5 ml-1">Duration (mins)</label>
+            <div className="w-full md:w-44">
+              <label className="ml-1 mb-1.5 block text-[13px] font-bold text-slate-600">
+                Duration (mins)
+              </label>
               <div className="relative">
                 <input
                   type="number"
+                  min="1"
                   placeholder="e.g. 15"
                   value={duration}
                   onChange={(e) => setDuration(e.target.value === "" ? "" : Number(e.target.value))}
-                  className="w-full bg-slate-50/50 border border-slate-200 rounded-xl pl-4 pr-10 py-3 text-[15px] font-medium placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 focus:bg-white transition-all shadow-sm"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50/50 py-3 pl-4 pr-10 text-[15px] font-medium placeholder-slate-400 shadow-sm transition-all focus:border-orange-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-orange-500/20"
                 />
-                <span className="absolute right-4 top-1/2 -translate-y-1/2 text-[13px] font-bold text-slate-400">min</span>
+                <span className="absolute right-4 top-1/2 -translate-y-1/2 text-[13px] font-bold text-slate-400">
+                  min
+                </span>
+              </div>
+            </div>
+
+            <div className="w-full md:w-44">
+              <label className="ml-1 mb-1.5 block text-[13px] font-bold text-slate-600">
+                Price
+              </label>
+              <div className="relative">
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-[13px] font-bold text-slate-400">
+                  Rs
+                </span>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  placeholder="e.g. 299"
+                  value={price}
+                  onChange={(e) => setPrice(e.target.value === "" ? "" : Number(e.target.value))}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50/50 py-3 pl-11 pr-4 text-[15px] font-medium placeholder-slate-400 shadow-sm transition-all focus:border-orange-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-orange-500/20"
+                />
               </div>
             </div>
 
             <div className="flex items-end">
               <button
                 onClick={handleCreate}
-                disabled={loading || !serviceName.trim() || !duration}
-                className="w-full md:w-auto h-[48px] bg-gradient-to-br from-orange-400 to-orange-600 text-white font-bold text-[15px] px-8 rounded-xl hover:shadow-[0_4px_20px_rgba(249,115,22,0.35)] hover:-translate-y-[1px] active:translate-y-[1px] active:shadow-none transition-all disabled:opacity-50 disabled:pointer-events-none flex items-center justify-center gap-2"
+                disabled={loading || !serviceName.trim() || !duration || price === ""}
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-orange-400 to-orange-600 px-8 text-[15px] font-bold text-white transition-all hover:-translate-y-[1px] hover:shadow-[0_4px_20px_rgba(249,115,22,0.35)] active:translate-y-[1px] active:shadow-none disabled:pointer-events-none disabled:opacity-50 md:w-auto"
               >
-                {loading ? (
-                  <svg className="animate-spin h-5 w-5 text-white" viewBox="0 0 24 24">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-                  </svg>
-                ) : (
-                  <>
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                      <line x1="12" y1="5" x2="12" y2="19"></line>
-                      <line x1="5" y1="12" x2="19" y2="12"></line>
-                    </svg>
-                    Create
-                  </>
-                )}
+                {loading ? "Creating..." : "Create"}
               </button>
             </div>
           </div>
         </div>
 
-        {/* Services List Grid */}
-        <h3 className="text-[14px] font-bold text-slate-400 uppercase tracking-wider mb-4 px-1">All Services</h3>
-        
+        <h3 className="mb-4 px-1 text-[14px] font-bold uppercase tracking-wider text-slate-400">
+          All Services
+        </h3>
+
         {services.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 px-6 bg-slate-50/50 rounded-2xl border border-slate-200 border-dashed">
-            <div className="w-16 h-16 mb-4 bg-orange-100 text-orange-500 rounded-full flex items-center justify-center text-2xl">
-              🧾
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 px-6 py-16">
+            <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-orange-100 text-2xl font-bold text-orange-500">
+              S
             </div>
-            <p className="text-slate-600 font-bold mb-1">No services yet</p>
-            <p className="text-slate-500 text-sm">Create your first service above to get started.</p>
+            <p className="mb-1 font-bold text-slate-600">No services yet</p>
+            <p className="text-sm text-slate-500">Create your first service above to get started.</p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
             {services.map((service, idx) => {
               const isActive = service.active;
+
               return (
                 <div
                   key={service.serviceId}
-                  className={`group relative bg-white p-5 rounded-2xl border shadow-[0_2px_10px_rgb(0,0,0,0.02)] hover:-translate-y-1 transition-all duration-300 ${
+                  className={`group relative rounded-2xl border bg-white p-5 shadow-[0_2px_10px_rgb(0,0,0,0.02)] transition-all duration-300 hover:-translate-y-1 ${
                     isActive
-                      ? 'border-slate-200/80 hover:border-orange-500/30 hover:shadow-[0_8px_24px_rgb(249,115,22,0.06)]'
-                      : 'border-slate-200/50 opacity-70'
+                      ? "border-slate-200/80 hover:border-orange-500/30 hover:shadow-[0_8px_24px_rgb(249,115,22,0.06)]"
+                      : "border-slate-200/50 opacity-70"
                   }`}
                   style={{ animation: `fadeUp 0.4s ease-out ${idx * 0.05}s both` }}
                 >
                   <button
                     onClick={() => handleDelete(service.serviceId)}
-                    className="absolute top-3 right-3 w-8 h-8 flex items-center justify-center rounded-lg bg-red-50 text-red-500 opacity-0 group-hover:opacity-100 hover:bg-red-500 hover:text-white transition-all transform hover:scale-105 active:scale-95"
+                    className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-lg bg-red-50 text-red-500 opacity-0 transition-all hover:scale-105 hover:bg-red-500 hover:text-white active:scale-95 group-hover:opacity-100"
                     title="Remove Service"
                   >
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                      <line x1="18" y1="6" x2="6" y2="18"></line>
-                      <line x1="6" y1="6" x2="18" y2="18"></line>
-                    </svg>
+                    ×
                   </button>
 
-                  <div className={`w-10 h-10 rounded-xl border flex items-center justify-center mb-4 ${
-                    isActive
-                      ? 'bg-orange-50 text-orange-500 border-orange-100/50'
-                      : 'bg-slate-100 text-slate-400 border-slate-200/30'
-                  }`}>
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                      <polyline points="14 2 14 8 20 8"></polyline>
-                      <line x1="16" y1="13" x2="8" y2="13"></line>
-                      <line x1="16" y1="17" x2="8" y2="17"></line>
-                      <polyline points="10 9 9 9 8 9"></polyline>
-                    </svg>
+                  <div
+                    className={`mb-4 flex h-10 w-10 items-center justify-center rounded-xl border text-sm font-bold ${
+                      isActive
+                        ? "border-orange-100/50 bg-orange-50 text-orange-500"
+                        : "border-slate-200/30 bg-slate-100 text-slate-400"
+                    }`}
+                  >
+                    S
                   </div>
-                  
-                  <h3 className={`font-bold text-[16px] leading-tight mb-2 pr-6 line-clamp-2 ${
-                    isActive ? 'text-slate-800' : 'text-slate-400'
-                  }`}>
+
+                  <h3
+                    className={`mb-2 pr-6 text-[16px] font-bold leading-tight ${
+                      isActive ? "text-slate-800" : "text-slate-400"
+                    }`}
+                  >
                     {service.serviceName}
                   </h3>
-                  
-                  <div className={`flex items-center gap-1.5 text-[13px] font-medium mt-auto ${
-                    isActive ? 'text-slate-500' : 'text-slate-400'
-                  }`}>
-                    <span className="flex items-center justify-center w-5 h-5 rounded bg-slate-100">⏱</span>
+
+                  <div
+                    className={`flex items-center gap-1.5 text-[13px] font-medium ${
+                      isActive ? "text-slate-500" : "text-slate-400"
+                    }`}
+                  >
+                    <span className="flex h-5 w-5 items-center justify-center rounded bg-slate-100 text-[11px]">
+                      T
+                    </span>
                     {service.averageDuration} mins est.
                   </div>
 
-                  {/* Toggle Switch */}
-                  <div className="flex items-center justify-between mt-4 pt-3 border-t border-slate-100">
+                  <div
+                    className={`mt-2 flex items-center gap-1.5 text-[13px] font-semibold ${
+                      isActive ? "text-orange-600" : "text-slate-400"
+                    }`}
+                  >
+                    <span className="rounded bg-orange-50 px-1.5 py-0.5 text-[11px] text-orange-500">
+                      Rs
+                    </span>
+                    {formatCurrency(service.price)}
+                  </div>
+
+                  <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
                     <div className="flex items-center gap-1.5">
-                      <span className={`w-2 h-2 rounded-full ${
-                        isActive
-                          ? 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)] animate-pulse'
-                          : 'bg-slate-400'
-                      }`} />
-                      <span className={`text-[13px] font-semibold ${
-                        isActive ? 'text-emerald-600' : 'text-slate-400'
-                      }`}>
-                        {isActive ? 'Active' : 'Inactive'}
+                      <span
+                        className={`h-2 w-2 rounded-full ${
+                          isActive
+                            ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]"
+                            : "bg-slate-400"
+                        }`}
+                      />
+                      <span
+                        className={`text-[13px] font-semibold ${
+                          isActive ? "text-emerald-600" : "text-slate-400"
+                        }`}
+                      >
+                        {isActive ? "Active" : "Inactive"}
                       </span>
                     </div>
                     <button
                       onClick={() => handleToggle(service.serviceId)}
                       title={isActive ? "Mark as unavailable" : "Mark as available"}
-                      className={`relative w-11 h-6 rounded-full transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-offset-2 cursor-pointer ${
+                      className={`relative h-6 w-11 cursor-pointer rounded-full transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-offset-2 ${
                         isActive
-                          ? 'bg-emerald-500 hover:bg-emerald-600 focus:ring-emerald-500'
-                          : 'bg-slate-300 hover:bg-slate-400 focus:ring-slate-400'
+                          ? "bg-emerald-500 hover:bg-emerald-600 focus:ring-emerald-500"
+                          : "bg-slate-300 hover:bg-slate-400 focus:ring-slate-400"
                       }`}
                     >
-                      <span className={`absolute top-[2px] left-[2px] w-5 h-5 bg-white rounded-full shadow-md transition-transform duration-300 ${
-                        isActive ? 'translate-x-5' : 'translate-x-0'
-                      }`} />
+                      <span
+                        className={`absolute left-[2px] top-[2px] h-5 w-5 rounded-full bg-white shadow-md transition-transform duration-300 ${
+                          isActive ? "translate-x-5" : "translate-x-0"
+                        }`}
+                      />
                     </button>
                   </div>
                 </div>

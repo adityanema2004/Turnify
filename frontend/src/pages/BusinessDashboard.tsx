@@ -3,28 +3,35 @@ import { useParams, useNavigate } from "react-router-dom";
 import QRCode from "react-qr-code";
 import AppLayout from "../components/AppLayout";
 import { getOrCreateTodayQueue } from "../api/queue.api";
+import { useAuth } from "../context/AuthContext";
+import { getMyBusiness } from "../api/onboarding.api";
 
 export default function BusinessDashboard() {
 
   const { businessId } = useParams<{ businessId: string }>();
   const navigate = useNavigate();
+  const { user } = useAuth();
 
   const [queueId, setQueueId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [hoveredCard, setHoveredCard] = useState<string | null>(null);
   const [urlCopied, setUrlCopied] = useState(false);
+  const [engineType, setEngineType] = useState<string>("QUEUE");
 
   if (!businessId) return null;
 
-  /* ==========================================
-     Create or Fetch Today's Queue
-  ========================================== */
+  const isOwner = user?.role === "BUSINESS_OWNER";
 
   useEffect(() => {
     const loadQueue = async () => {
       try {
-        const queue = await getOrCreateTodayQueue(businessId);
-        setQueueId(queue.queueId);
+        const business = await getMyBusiness();
+        const resolvedEngineType = business?.engineType ?? "QUEUE";
+        setEngineType(resolvedEngineType);
+        if (resolvedEngineType !== "RESOURCE") {
+          const queue = await getOrCreateTodayQueue(businessId);
+          setQueueId(queue.queueId);
+        }
       } catch (err) {
         console.error("Error loading queue:", err);
       } finally {
@@ -35,10 +42,6 @@ export default function BusinessDashboard() {
     loadQueue();
   }, [businessId]);
 
-  /* ==========================================
-     Public Join URL (QR Target)
-  ========================================== */
-
   const joinUrl = `${window.location.origin}/b/${businessId}`;
 
   const copyUrl = () => {
@@ -47,12 +50,8 @@ export default function BusinessDashboard() {
     setTimeout(() => setUrlCopied(false), 2000);
   };
 
-  /* ==========================================
-     Action Cards Data
-  ========================================== */
-
   const actionCards = [
-    {
+    ...(engineType !== "RESOURCE" ? [{
       id: "queue",
       label: "Open Today's Queue",
       description: "View and manage the live queue",
@@ -67,28 +66,68 @@ export default function BusinessDashboard() {
       icon: <AddUserIcon />,
       onClick: () => navigate(`/business/${businessId}/add-customer`),
       primary: false,
-    },
-    {
-      id: "resources",
-      label: "Manage Resources",
-      description: "Assign and track your service resources",
-      icon: <ResourceIcon />,
-      onClick: () => navigate(`/business/${businessId}/resources`),
-      primary: false,
-    },
-    {
-      id: "services",
-      label: "Manage Services",
-      description: "Configure your offered services",
-      icon: <ServiceIcon />,
-      onClick: () => navigate(`/business/${businessId}/services`),
-      primary: false,
-    },
+    }] : []),
+      ...(engineType === "RESOURCE" ? [{
+        id: "resource-booking",
+        label: "Manage Resource Bookings",
+        description: "Set slots, pricing, blocked times, and bookings in one place",
+        icon: <CalendarGridIcon />,
+        onClick: () => navigate(`/business/${businessId}/resource-booking`),
+        primary: true,
+      }] : []),
+      ...(isOwner && engineType !== "RESOURCE" ? [
+      {
+        id: "resources",
+        label: "Manage Resources",
+        description: "Assign and track your service resources",
+        icon: <ResourceIcon />,
+        onClick: () => navigate(`/business/${businessId}/resources`),
+        primary: false,
+      },
+      {
+        id: "services",
+        label: "Manage Services",
+        description: "Configure your offered services",
+        icon: <ServiceIcon />,
+        onClick: () => navigate(`/business/${businessId}/services`),
+        primary: false,
+      },
+      {
+        id: "staff",
+        label: "Manage Staff",
+        description: "Create staff logins for your team",
+        icon: <StaffIcon />,
+        onClick: () => navigate(`/business/${businessId}/staff`),
+        primary: false,
+      },
+      {
+        id: "history",
+        label: "View History",
+        description: "Review completed customers and earnings",
+        icon: <HistoryIcon />,
+        onClick: () => navigate(`/business/${businessId}/history`),
+        primary: false,
+      },
+    ] : []),
+      ...(isOwner && engineType === "RESOURCE" ? [
+      {
+        id: "staff",
+        label: "Manage Staff",
+        description: "Create staff logins for your team",
+        icon: <StaffIcon />,
+        onClick: () => navigate(`/business/${businessId}/staff`),
+        primary: false,
+      },
+      {
+        id: "history",
+        label: "View History",
+        description: "Review completed bookings and earnings",
+        icon: <HistoryIcon />,
+        onClick: () => navigate(`/business/${businessId}/history`),
+        primary: false,
+      },
+    ] : []),
   ];
-
-  /* ==========================================
-     LOADING STATE
-  ========================================== */
 
   if (loading) {
     return (
@@ -114,15 +153,9 @@ export default function BusinessDashboard() {
     );
   }
 
-  /* ==========================================
-     MAIN RENDER
-  ========================================== */
-
   return (
     <AppLayout>
       <div style={{ fontFamily: "'Outfit', sans-serif" }}>
-
-        {/* ── Page Header ── */}
         <div style={{ marginBottom: "32px" }}>
           <h1 style={{
             fontSize: "28px",
@@ -131,7 +164,7 @@ export default function BusinessDashboard() {
             color: "#111",
             margin: 0,
           }}>
-            Business Dashboard
+            {isOwner ? "Business Dashboard" : "Staff Dashboard"}
           </h1>
           <p style={{
             fontSize: "15px",
@@ -139,11 +172,14 @@ export default function BusinessDashboard() {
             color: "rgba(30,30,30,0.45)",
             margin: "6px 0 0",
           }}>
-            Manage your daily queue efficiently
+            {engineType === "RESOURCE"
+              ? "Manage resource slots and bookings from one simplified workspace"
+              : isOwner
+              ? "Manage your daily queue efficiently"
+              : "Handle live queue operations for today's shift"}
           </p>
         </div>
 
-        {/* ── Action Cards Grid ── */}
         <div style={{
           display: "grid",
           gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))",
@@ -181,7 +217,6 @@ export default function BusinessDashboard() {
                     : "0 2px 8px rgba(0,0,0,0.04)",
                 }}
               >
-                {/* Icon */}
                 <div style={{
                   width: 40,
                   height: 40,
@@ -201,7 +236,6 @@ export default function BusinessDashboard() {
                   {card.icon}
                 </div>
 
-                {/* Text */}
                 <div>
                   <div style={{
                     fontSize: "16px",
@@ -226,155 +260,152 @@ export default function BusinessDashboard() {
           })}
         </div>
 
-        {/* ── QR Code Section ── */}
-        <div style={{
-          maxWidth: "420px",
-          background: "#ffffff",
-          borderRadius: "16px",
-          border: "1px solid rgba(0,0,0,0.08)",
-          padding: "32px",
-          boxShadow: "0 4px 24px rgba(0,0,0,0.05), 0 1px 4px rgba(0,0,0,0.03)",
-        }}>
-          {/* Section Header */}
+        {isOwner && engineType !== "RESOURCE" && (
           <div style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "12px",
-            marginBottom: "20px",
+            maxWidth: "420px",
+            background: "#ffffff",
+            borderRadius: "16px",
+            border: "1px solid rgba(0,0,0,0.08)",
+            padding: "32px",
+            boxShadow: "0 4px 24px rgba(0,0,0,0.05), 0 1px 4px rgba(0,0,0,0.03)",
           }}>
             <div style={{
-              width: 36,
-              height: 36,
-              borderRadius: "10px",
-              background: "linear-gradient(135deg, rgba(251,146,60,0.12), rgba(249,115,22,0.08))",
-              border: "1px solid rgba(251,146,60,0.2)",
               display: "flex",
               alignItems: "center",
-              justifyContent: "center",
+              gap: "12px",
+              marginBottom: "20px",
             }}>
-              <QRBadgeIcon />
-            </div>
-            <div>
-              <h2 style={{
-                fontSize: "18px",
-                fontWeight: 700,
-                letterSpacing: "-0.02em",
-                color: "#111",
-                margin: 0,
+              <div style={{
+                width: 36,
+                height: 36,
+                borderRadius: "10px",
+                background: "linear-gradient(135deg, rgba(251,146,60,0.12), rgba(249,115,22,0.08))",
+                border: "1px solid rgba(251,146,60,0.2)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
               }}>
-                Customer Join QR
-              </h2>
+                <QRBadgeIcon />
+              </div>
+              <div>
+                <h2 style={{
+                  fontSize: "18px",
+                  fontWeight: 700,
+                  letterSpacing: "-0.02em",
+                  color: "#111",
+                  margin: 0,
+                }}>
+                  Customer Join QR
+                </h2>
+                <p style={{
+                  fontSize: "14px",
+                  fontWeight: 500,
+                  color: "rgba(30,30,30,0.4)",
+                  margin: "2px 0 0",
+                }}>
+                  Customers scan to join your queue
+                </p>
+              </div>
+            </div>
+
+            <div style={{
+              display: "flex",
+              justifyContent: "center",
+              padding: "24px",
+              background: "rgba(0,0,0,0.02)",
+              borderRadius: "12px",
+              border: "1px solid rgba(0,0,0,0.06)",
+              marginBottom: "20px",
+            }}>
+              <QRCode
+                value={joinUrl}
+                size={180}
+                style={{ width: "100%", maxWidth: "180px", height: "auto" }}
+              />
+            </div>
+
+            <div style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "8px",
+              padding: "10px 12px",
+              borderRadius: "10px",
+              background: "rgba(0,0,0,0.03)",
+              border: "1px solid rgba(0,0,0,0.06)",
+              marginBottom: "16px",
+            }}>
               <p style={{
-                fontSize: "14px",
+                flex: 1,
+                fontSize: "13.5px",
                 fontWeight: 500,
                 color: "rgba(30,30,30,0.4)",
-                margin: "2px 0 0",
+                margin: 0,
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
               }}>
-                Customers scan to join your queue
+                {joinUrl}
               </p>
+              <button
+                onClick={copyUrl}
+                title="Copy link"
+                style={{
+                  padding: "8px 14px",
+                  borderRadius: "7px",
+                  border: "1px solid rgba(0,0,0,0.1)",
+                  background: urlCopied ? "rgba(34,197,94,0.08)" : "rgba(0,0,0,0.03)",
+                  color: urlCopied ? "#16a34a" : "rgba(30,30,30,0.5)",
+                  fontSize: "13px",
+                  fontWeight: 600,
+                  cursor: "pointer",
+                  fontFamily: "'Outfit', sans-serif",
+                  transition: "all 0.18s",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "6px",
+                  flexShrink: 0,
+                }}
+              >
+                {urlCopied ? <CheckSmallIcon /> : <CopyIcon />}
+                {urlCopied ? "Copied" : "Copy"}
+              </button>
             </div>
-          </div>
 
-          {/* QR Code */}
-          <div style={{
-            display: "flex",
-            justifyContent: "center",
-            padding: "24px",
-            background: "rgba(0,0,0,0.02)",
-            borderRadius: "12px",
-            border: "1px solid rgba(0,0,0,0.06)",
-            marginBottom: "20px",
-          }}>
-            <QRCode
-              value={joinUrl}
-              size={180}
-              style={{ width: "100%", maxWidth: "180px", height: "auto" }}
-            />
-          </div>
-
-          <div style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "8px",
-            padding: "10px 12px",
-            borderRadius: "10px",
-            background: "rgba(0,0,0,0.03)",
-            border: "1px solid rgba(0,0,0,0.06)",
-            marginBottom: "16px",
-          }}>
-            <p style={{
-              flex: 1,
-              fontSize: "13.5px",
-              fontWeight: 500,
-              color: "rgba(30,30,30,0.4)",
-              margin: 0,
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-            }}>
-              {joinUrl}
-            </p>
             <button
-              onClick={copyUrl}
-              title="Copy link"
+              onClick={() => window.open(`/business/${businessId}/print-qr`, "_blank")}
               style={{
-                padding: "8px 14px",
-                borderRadius: "7px",
-                border: "1px solid rgba(0,0,0,0.1)",
-                background: urlCopied ? "rgba(34,197,94,0.08)" : "rgba(0,0,0,0.03)",
-                color: urlCopied ? "#16a34a" : "rgba(30,30,30,0.5)",
-                fontSize: "13px",
-                fontWeight: 600,
+                width: "100%",
+                padding: "14px",
+                borderRadius: "10px",
+                border: "none",
+                background: "linear-gradient(135deg, #111, #222)",
+                color: "#fff",
+                fontSize: "14px",
+                fontWeight: 650,
                 cursor: "pointer",
                 fontFamily: "'Outfit', sans-serif",
                 transition: "all 0.18s",
-                display: "flex",
-                alignItems: "center",
-                gap: "6px",
-                flexShrink: 0,
+                boxShadow: "0 4px 14px rgba(0,0,0,0.1)",
+                display: "flex", alignItems: "center", justifyContent: "center", gap: "8px",
+              }}
+              onMouseEnter={e => {
+                e.currentTarget.style.transform = "translateY(-1px)";
+                e.currentTarget.style.boxShadow = "0 6px 20px rgba(0,0,0,0.15)";
+              }}
+              onMouseLeave={e => {
+                e.currentTarget.style.transform = "translateY(0)";
+                e.currentTarget.style.boxShadow = "0 4px 14px rgba(0,0,0,0.1)";
               }}
             >
-              {urlCopied ? <CheckSmallIcon /> : <CopyIcon />}
-              {urlCopied ? "Copied" : "Copy"}
+              <PrintIcon />
+              Print QR Poster
             </button>
           </div>
-
-          <button
-            onClick={() => window.open(`/business/${businessId}/print-qr`, "_blank")}
-            style={{
-              width: "100%",
-              padding: "14px",
-              borderRadius: "10px",
-              border: "none",
-              background: "linear-gradient(135deg, #111, #222)",
-              color: "#fff",
-              fontSize: "14px",
-              fontWeight: 650,
-              cursor: "pointer",
-              fontFamily: "'Outfit', sans-serif",
-              transition: "all 0.18s",
-              boxShadow: "0 4px 14px rgba(0,0,0,0.1)",
-              display: "flex", alignItems: "center", justifyContent: "center", gap: "8px",
-            }}
-            onMouseEnter={e => {
-              e.currentTarget.style.transform = "translateY(-1px)";
-              e.currentTarget.style.boxShadow = "0 6px 20px rgba(0,0,0,0.15)";
-            }}
-            onMouseLeave={e => {
-              e.currentTarget.style.transform = "translateY(0)";
-              e.currentTarget.style.boxShadow = "0 4px 14px rgba(0,0,0,0.1)";
-            }}
-          >
-            <PrintIcon />
-            Print QR Poster
-          </button>
-        </div>
+        )}
       </div>
     </AppLayout>
   );
 }
-
-/* ── Inline SVG Icons ── */
 
 function QueueIcon() {
   return (
@@ -412,6 +443,27 @@ function ServiceIcon() {
     <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
       <path d="M2.5 2.5h6l7 7-6 6-7-7V2.5z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round"/>
       <circle cx="6" cy="6" r="1.2" fill="currentColor"/>
+    </svg>
+  );
+}
+
+function StaffIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+      <circle cx="6.5" cy="6" r="2.5" stroke="currentColor" strokeWidth="1.4"/>
+      <path d="M2 15c0-2.8 2.24-5 5-5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/>
+      <circle cx="12.5" cy="6.5" r="2.2" stroke="currentColor" strokeWidth="1.3" opacity="0.7"/>
+      <path d="M10 13.5h6M13 10.5v6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/>
+    </svg>
+  );
+}
+
+function HistoryIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+      <path d="M2.5 9a6.5 6.5 0 116.5 6.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/>
+      <path d="M2.5 4V9H7.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/>
+      <path d="M9 5.5V9l2.6 1.8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/>
     </svg>
   );
 }
@@ -465,6 +517,16 @@ function SpinnerIcon() {
       <circle cx="9" cy="9" r="7" stroke="rgba(0,0,0,0.1)" strokeWidth="2"/>
       <path d="M9 2a7 7 0 015.7 2.9" stroke="#fb923c" strokeWidth="2" strokeLinecap="round"/>
       <style>{`@keyframes spin { to { transform: rotate(360deg) } }`}</style>
+    </svg>
+  );
+}
+
+function CalendarGridIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+      <rect x="2.5" y="3.5" width="13" height="12" rx="2" stroke="currentColor" strokeWidth="1.4" />
+      <path d="M5.5 2.5v2.5M12.5 2.5v2.5M2.5 7h13" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+      <path d="M6 10h.01M9 10h.01M12 10h.01M6 13h.01M9 13h.01M12 13h.01" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
     </svg>
   );
 }

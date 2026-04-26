@@ -9,6 +9,7 @@ export default function LoginPage() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -111,7 +112,7 @@ export default function LoginPage() {
               Welcome back
             </h2>
             <p style={{ textAlign: "center", fontSize: "14px", color: "rgba(30,30,30,0.45)", marginBottom: "28px", fontWeight: 500 }}>
-              Sign in to your Turnify account
+              Sign in as a business owner or staff member
             </p>
 
             {/* Error */}
@@ -145,14 +146,35 @@ export default function LoginPage() {
                 <label style={{ display: "block", fontSize: "12.5px", fontWeight: 600, color: "rgba(30,30,30,0.55)", marginBottom: "6px", letterSpacing: "0.01em" }}>
                   Password
                 </label>
-                <input
-                  type="password"
-                  placeholder="Your password"
-                  className="auth-input"
-                  style={inputStyle}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
+                <div style={{ position: "relative" }}>
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    placeholder="Your password"
+                    className="auth-input"
+                    style={{ ...inputStyle, paddingRight: "82px" }}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((value) => !value)}
+                    style={{
+                      position: "absolute",
+                      right: "10px",
+                      top: "50%",
+                      transform: "translateY(-50%)",
+                      border: "none",
+                      background: "transparent",
+                      color: "rgba(30,30,30,0.45)",
+                      fontSize: "12px",
+                      fontWeight: 700,
+                      cursor: "pointer",
+                      fontFamily: "'Outfit', sans-serif",
+                    }}
+                  >
+                    {showPassword ? "Hide" : "Show"}
+                  </button>
+                </div>
               </div>
 
               <button

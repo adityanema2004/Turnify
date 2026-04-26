@@ -1,10 +1,19 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { QueueItem } from "../../types/queue";
-import { completeQueueItem } from "../../api/queue.api";
+import type { Resource } from "../../types/resource";
+import {
+  completeQueueItem,
+  serveSelectedCustomer,
+  updatePreferredResource,
+  updateQueueItemUrgency,
+} from "../../api/queue.api";
 import QRCodeModal from "../QRCodeModal";
 
 interface Props {
   item: QueueItem;
+  queueId?: string;
+  selectedResourceId?: string | null;
+  resources?: Resource[];
   onRefresh: () => void;
 }
 
@@ -35,7 +44,13 @@ const statusConfig: Record<string, { bg: string; border: string; color: string; 
   },
 };
 
-export default function QueueItemCard({ item, onRefresh }: Props) {
+export default function QueueItemCard({
+  item,
+  queueId,
+  selectedResourceId,
+  resources = [],
+  onRefresh,
+}: Props) {
 
   const [loading, setLoading] = useState(false);
   const [showQR, setShowQR] = useState(false);
@@ -44,12 +59,55 @@ export default function QueueItemCard({ item, onRefresh }: Props) {
   const customerUrl = `${window.location.origin}/c/queue/${item.queueItemId}`;
   const status = statusConfig[item.status] || statusConfig.WAITING;
 
+  const preferredResourceName = useMemo(() => {
+    if (!item.preferredResourceId) return null;
+    return resources.find((resource) => resource.resourceId === item.preferredResourceId)?.name || "Preferred resource";
+  }, [item.preferredResourceId, resources]);
+
+  const canServeSelected =
+    item.status === "WAITING" &&
+    !!queueId &&
+    !!selectedResourceId &&
+    (!item.preferredResourceId || item.preferredResourceId === selectedResourceId);
+
   const handleComplete = async (
     finalStatus: "COMPLETED" | "NO_SHOW"
   ) => {
     try {
       setLoading(true);
       await completeQueueItem(item.queueItemId, finalStatus);
+      onRefresh();
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleUrgentToggle = async () => {
+    try {
+      setLoading(true);
+      await updateQueueItemUrgency(item.queueItemId, !item.urgent);
+      onRefresh();
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handlePreferredResourceChange = async (value: string) => {
+    try {
+      setLoading(true);
+      await updatePreferredResource(item.queueItemId, value || null);
+      onRefresh();
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleServeSelected = async () => {
+    if (!queueId || !selectedResourceId) return;
+
+    try {
+      setLoading(true);
+      await serveSelectedCustomer(queueId, item.queueItemId, selectedResourceId);
       onRefresh();
     } finally {
       setLoading(false);
@@ -70,10 +128,14 @@ export default function QueueItemCard({ item, onRefresh }: Props) {
           borderRadius: "14px",
           border: item.status === "SERVING"
             ? "1.5px solid rgba(34,197,94,0.25)"
-            : "1.5px solid rgba(0,0,0,0.08)",
+            : item.urgent
+              ? "1.5px solid rgba(239,68,68,0.2)"
+              : "1.5px solid rgba(0,0,0,0.08)",
           background: item.status === "SERVING"
             ? "rgba(34,197,94,0.03)"
-            : "#ffffff",
+            : item.urgent
+              ? "rgba(239,68,68,0.03)"
+              : "#ffffff",
           transition: "all 0.2s ease",
           transform: hovered ? "translateY(-1px)" : "none",
           boxShadow: hovered
@@ -83,12 +145,8 @@ export default function QueueItemCard({ item, onRefresh }: Props) {
           flexWrap: "wrap" as const,
         }}
       >
-        {/* LEFT SECTION */}
-        <div style={{ display: "flex", flexDirection: "column", gap: "6px", flex: 1, minWidth: "180px" }}>
-
-          {/* Position + Status */}
-          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            {/* Position badge */}
+        <div style={{ display: "flex", flexDirection: "column", gap: "8px", flex: 1, minWidth: "220px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
             <div style={{
               width: 32,
               height: 32,
@@ -105,7 +163,6 @@ export default function QueueItemCard({ item, onRefresh }: Props) {
               #{item.queuePosition}
             </div>
 
-            {/* Customer name */}
             <span style={{
               fontSize: "16px",
               fontWeight: 650,
@@ -115,7 +172,6 @@ export default function QueueItemCard({ item, onRefresh }: Props) {
               {item.customerName}
             </span>
 
-            {/* Status pill */}
             <span style={{
               padding: "3px 10px",
               borderRadius: "99px",
@@ -129,9 +185,38 @@ export default function QueueItemCard({ item, onRefresh }: Props) {
             }}>
               {status.label}
             </span>
+
+            {item.urgent && (
+              <span style={{
+                padding: "3px 10px",
+                borderRadius: "99px",
+                fontSize: "12px",
+                fontWeight: 700,
+                background: "rgba(239,68,68,0.08)",
+                border: "1px solid rgba(239,68,68,0.2)",
+                color: "#dc2626",
+                whiteSpace: "nowrap",
+              }}>
+                Urgent
+              </span>
+            )}
+
+            {preferredResourceName && (
+              <span style={{
+                padding: "3px 10px",
+                borderRadius: "99px",
+                fontSize: "12px",
+                fontWeight: 600,
+                background: "rgba(59,130,246,0.08)",
+                border: "1px solid rgba(59,130,246,0.2)",
+                color: "#2563eb",
+                whiteSpace: "nowrap",
+              }}>
+                Prefers {preferredResourceName}
+              </span>
+            )}
           </div>
 
-          {/* Phone */}
           {item.customerPhone && (
             <div style={{
               display: "flex",
@@ -150,7 +235,6 @@ export default function QueueItemCard({ item, onRefresh }: Props) {
             </div>
           )}
 
-          {/* Services */}
           {item.services.length > 0 && (
             <div style={{
               display: "flex",
@@ -159,8 +243,8 @@ export default function QueueItemCard({ item, onRefresh }: Props) {
               marginLeft: "42px",
               flexWrap: "wrap",
             }}>
-              {item.services.map((s, i) => (
-                <span key={i} style={{
+              {item.services.map((service, index) => (
+                <span key={index} style={{
                   padding: "3px 10px",
                   borderRadius: "7px",
                   fontSize: "12.5px",
@@ -168,7 +252,7 @@ export default function QueueItemCard({ item, onRefresh }: Props) {
                   background: "rgba(0,0,0,0.04)",
                   color: "rgba(30,30,30,0.55)",
                 }}>
-                  {s.serviceName}
+                  {service.serviceName}
                 </span>
               ))}
               <span style={{
@@ -184,12 +268,61 @@ export default function QueueItemCard({ item, onRefresh }: Props) {
               </span>
             </div>
           )}
+
+          {item.status === "WAITING" && (
+            <div style={{
+              marginLeft: "42px",
+              display: "flex",
+              alignItems: "center",
+              gap: "10px",
+              flexWrap: "wrap",
+            }}>
+              <button
+                disabled={loading}
+                onClick={handleUrgentToggle}
+                style={smallActionStyle(item.urgent)}
+              >
+                {item.urgent ? "Remove Urgent" : "Mark Urgent"}
+              </button>
+
+              <select
+                disabled={loading}
+                value={item.preferredResourceId || ""}
+                onChange={(event) => handlePreferredResourceChange(event.target.value)}
+                style={{
+                  borderRadius: "8px",
+                  border: "1px solid rgba(0,0,0,0.12)",
+                  background: "#fff",
+                  padding: "7px 10px",
+                  fontSize: "12.5px",
+                  color: "rgba(30,30,30,0.6)",
+                  fontFamily: "'Outfit', sans-serif",
+                }}
+              >
+                <option value="">Any resource</option>
+                {resources
+                  .filter((resource) => resource.status !== "INACTIVE")
+                  .map((resource) => (
+                    <option key={resource.resourceId} value={resource.resourceId}>
+                      {resource.name}
+                    </option>
+                  ))}
+              </select>
+
+              {canServeSelected && (
+                <button
+                  disabled={loading}
+                  onClick={handleServeSelected}
+                  style={serveSelectedStyle}
+                >
+                  Serve This Customer
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
-        {/* RIGHT SECTION — Action Buttons */}
         <div style={{ display: "flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
-
-          {/* QR Button */}
           <button
             onClick={() => setShowQR(true)}
             style={{
@@ -207,20 +340,11 @@ export default function QueueItemCard({ item, onRefresh }: Props) {
               alignItems: "center",
               gap: "5px",
             }}
-            onMouseEnter={e => {
-              e.currentTarget.style.background = "rgba(0,0,0,0.06)";
-              e.currentTarget.style.color = "#111";
-            }}
-            onMouseLeave={e => {
-              e.currentTarget.style.background = "rgba(0,0,0,0.03)";
-              e.currentTarget.style.color = "rgba(30,30,30,0.5)";
-            }}
           >
             <QRSmallIcon />
             QR
           </button>
 
-          {/* Serving Actions */}
           {item.status === "SERVING" && (
             <>
               <button
@@ -236,21 +360,10 @@ export default function QueueItemCard({ item, onRefresh }: Props) {
                   fontWeight: 650,
                   cursor: loading ? "not-allowed" : "pointer",
                   fontFamily: "'Outfit', sans-serif",
-                  transition: "all 0.18s",
                   opacity: loading ? 0.5 : 1,
                   boxShadow: "0 2px 8px rgba(34,197,94,0.3)",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "5px",
-                }}
-                onMouseEnter={e => {
-                  if (!loading) e.currentTarget.style.boxShadow = "0 4px 14px rgba(34,197,94,0.4)";
-                }}
-                onMouseLeave={e => {
-                  e.currentTarget.style.boxShadow = "0 2px 8px rgba(34,197,94,0.3)";
                 }}
               >
-                <CheckCircleIcon />
                 Complete
               </button>
 
@@ -267,20 +380,7 @@ export default function QueueItemCard({ item, onRefresh }: Props) {
                   fontWeight: 600,
                   cursor: loading ? "not-allowed" : "pointer",
                   fontFamily: "'Outfit', sans-serif",
-                  transition: "all 0.18s",
                   opacity: loading ? 0.5 : 1,
-                }}
-                onMouseEnter={e => {
-                  if (!loading) {
-                    e.currentTarget.style.background = "rgba(239,68,68,0.06)";
-                    e.currentTarget.style.borderColor = "rgba(239,68,68,0.2)";
-                    e.currentTarget.style.color = "#dc2626";
-                  }
-                }}
-                onMouseLeave={e => {
-                  e.currentTarget.style.background = "rgba(0,0,0,0.04)";
-                  e.currentTarget.style.borderColor = "rgba(0,0,0,0.12)";
-                  e.currentTarget.style.color = "rgba(30,30,30,0.5)";
                 }}
               >
                 No Show
@@ -290,7 +390,6 @@ export default function QueueItemCard({ item, onRefresh }: Props) {
         </div>
       </div>
 
-      {/* QR Modal */}
       {showQR && (
         <QRCodeModal
           url={customerUrl}
@@ -301,7 +400,31 @@ export default function QueueItemCard({ item, onRefresh }: Props) {
   );
 }
 
-/* ── Inline SVG Icons ── */
+const serveSelectedStyle: React.CSSProperties = {
+  borderRadius: "8px",
+  border: "none",
+  background: "linear-gradient(135deg, #fb923c, #f97316)",
+  color: "#fff",
+  padding: "7px 12px",
+  fontSize: "12.5px",
+  fontWeight: 700,
+  cursor: "pointer",
+  fontFamily: "'Outfit', sans-serif",
+};
+
+function smallActionStyle(active: boolean): React.CSSProperties {
+  return {
+    borderRadius: "8px",
+    border: `1px solid ${active ? "rgba(239,68,68,0.2)" : "rgba(0,0,0,0.12)"}`,
+    background: active ? "rgba(239,68,68,0.08)" : "rgba(0,0,0,0.03)",
+    color: active ? "#dc2626" : "rgba(30,30,30,0.55)",
+    padding: "7px 10px",
+    fontSize: "12.5px",
+    fontWeight: 700,
+    cursor: "pointer",
+    fontFamily: "'Outfit', sans-serif",
+  };
+}
 
 function PhoneIcon() {
   return (
@@ -329,15 +452,6 @@ function QRSmallIcon() {
       <rect x="1" y="8" width="4" height="4" rx="0.8" stroke="currentColor" strokeWidth="1.1"/>
       <rect x="8.5" y="8.5" width="1.5" height="1.5" rx="0.3" fill="currentColor"/>
       <rect x="10.5" y="10.5" width="1.5" height="1.5" rx="0.3" fill="currentColor" opacity="0.5"/>
-    </svg>
-  );
-}
-
-function CheckCircleIcon() {
-  return (
-    <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
-      <circle cx="6.5" cy="6.5" r="5" stroke="white" strokeWidth="1.2"/>
-      <path d="M4 6.8L5.8 8.5L9 4.5" stroke="white" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>
     </svg>
   );
 }

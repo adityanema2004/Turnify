@@ -14,12 +14,14 @@ export const getServices = async (businessId: string): Promise<Service[]> => {
 export const createService = async (
   businessId: string,
   serviceName: string,
-  averageDuration: number
+  averageDuration: number,
+  price: number
 ) => {
   const response = await api.post("/services", {
     businessId,
     serviceName,
-    averageDuration
+    averageDuration,
+    price
   });
   return response.data;
 };
@@ -27,11 +29,13 @@ export const createService = async (
 export const updateService = async (
   serviceId: string,
   serviceName: string,
-  averageDuration: number
+  averageDuration: number,
+  price: number
 ) => {
   await api.put(`/services/${serviceId}`, {
     serviceName,
-    averageDuration
+    averageDuration,
+    price
   });
 };
 

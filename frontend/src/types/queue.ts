@@ -7,6 +7,7 @@ export interface ServiceSummary{
     serviceId:string;
     serviceName:string;
     duration:number;
+    price:number;
 }
 
 export interface Queue{
@@ -20,10 +21,14 @@ export interface QueueItem{
     queueItemId:string;
     queuePosition:number;
     status:QueueItemStatus;
+    queueDate?:string;
+    urgent:boolean;
+    preferredResourceId?:string;
     
     estimatedStartTime?:string;
     joinedAt?:string;
     servedAt?:string;
+    completedAt?:string;
     
     customerId:string;
     customerName:string;
@@ -31,6 +36,7 @@ export interface QueueItem{
 
     services:ServiceSummary[];
     totalServiceDuration:number;
+    totalCost:number;
 
     assignedResourceId?:string;
 }
